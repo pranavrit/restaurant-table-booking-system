@@ -40,14 +40,12 @@ def register_cli(app: Flask) -> None:
         click.echo(f"{sent} message(s) sent, personal data removed from {removed} booking(s).")
 
     @app.cli.command("seed-demo")
-    @click.option("--password", default=None, help="Password for the demo accounts (random if left out).")
-    def seed_demo(password):
+    def seed_demo():
         """Fill an empty database with sample tables, opening hours and two staff accounts."""
         svc = app.services()  # type: ignore[attr-defined]
         if svc.load_setup().tables:
             raise click.ClickException("The database already has tables. Demo data was not added.")
-        password = password or secrets.token_urlsafe(12)
-        svc.setup.save_info({"restaurant_name": "Demo Bistro", "contact_phone": "+97140000000",
+        svc.setup.save_info({"restaurant_name": "Restaurant", "contact_phone": "+97140000000",
                              "time_zone": "Asia/Dubai"})
         layout = [("T1", 1, 2), ("T2", 1, 2), ("T3", 2, 4), ("T4", 2, 4), ("T5", 4, 6), ("T6", 6, 8)]
         for label, low, high in layout:
@@ -61,7 +59,12 @@ def register_cli(app: Flask) -> None:
                                "last_start": "14:00"})
         svc.setup.save_period({"name": "Dinner", "days": list("0123456"), "start": "18:00", "end": "23:00",
                                "last_start": "21:30"})
-        svc.accounts.create("Demo Manager", "manager@example.com", Role.MANAGER, password)
-        svc.accounts.create("Demo Host", "host@example.com", Role.HOST, password)
+        mgr_pass = "manager1234"
+        host_pass = "host123456"
+
+        svc.accounts.create("Demo Manager", "manager@example.com", Role.MANAGER, mgr_pass)
+        svc.accounts.create("Demo Host", "host@example.com", Role.HOST, host_pass)
+
         click.echo("Demo data added.")
-        click.echo(f"Sign in at /staff/login as manager@example.com or host@example.com with password: {password}")
+        click.echo(f"Manager login: manager@example.com  password: {mgr_pass}")
+        click.echo(f"Host login:    host@example.com     password: {host_pass}")

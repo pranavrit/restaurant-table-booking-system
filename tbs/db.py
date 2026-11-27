@@ -1,13 +1,18 @@
-"""SQLite storage: schema, connections and transactions.
+"""
+SQLite storage: schema, connections and transactions.
 
 The allocation table carries a trigger that rejects overlapping active allocations of one
 table even if the application check is bypassed (DR-002, M3 DD-02).
 """
+# Allow type annotations before classes are defined
 from __future__ import annotations
 
+# Import Python's built-in SQLite database engine
 import sqlite3
+# Import contextmanager helper to create clean 'with transaction(...)' syntax
 from contextlib import contextmanager
 
+# SQL DDL script defining all tables, indexes, and safety triggers
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS settings (
     key TEXT PRIMARY KEY,
@@ -153,32 +158,50 @@ CREATE TABLE IF NOT EXISTS staff_accounts (
 
 
 def connect(path: str) -> sqlite3.Connection:
+    """Open and configure a connection to the SQLite database."""
+    # Connect with 10-second lock timeout, autocommit mode, and cross-thread access enabled
     conn = sqlite3.connect(path, timeout=10, isolation_level=None, check_same_thread=False)
+    # Enable accessing columns by name like dictionary keys: row['label']
     conn.row_factory = sqlite3.Row
+    # Turn on SQLite foreign key constraints
     conn.execute("PRAGMA foreign_keys = ON")
+    # Wait up to 10 seconds if database is temporarily locked by another query
     conn.execute("PRAGMA busy_timeout = 10000")
+    # Optimize disk performance for real files (skip for in-memory databases)
     if path != ":memory:":
+        # Enable Write-Ahead Logging (WAL) for concurrent reads and writes
         conn.execute("PRAGMA journal_mode = WAL")
+        # Set safe disk synchronization level
         conn.execute("PRAGMA synchronous = NORMAL")
+    # Return the configured connection
     return conn
 
 
 def init_db(conn: sqlite3.Connection) -> None:
+    """Execute the full database schema to create any missing tables or triggers."""
+    # Run the SQL creation script
     conn.executescript(SCHEMA)
 
 
 @contextmanager
 def transaction(conn: sqlite3.Connection):
-    """BEGIN IMMEDIATE takes the write lock first, so the overlap check and the write
-    that follows it are one atomic step (FR-018). Joins an open transaction if there is one."""
+    """
+    BEGIN IMMEDIATE takes the write lock first, so the overlap check and the write
+    that follows it are one atomic step (FR-018). Joins an open transaction if there is one.
+    """
+    # If already inside an active transaction, reuse it directly
     if conn.in_transaction:
         yield conn
         return
+    # Acquire immediate exclusive write lock to prevent race conditions
     conn.execute("BEGIN IMMEDIATE")
     try:
+        # Execute the caller's database operations
         yield conn
     except BaseException:
+        # If an error happens, roll back all changes
         conn.execute("ROLLBACK")
         raise
     else:
+        # If everything succeeds, commit changes to disk
         conn.execute("COMMIT")
